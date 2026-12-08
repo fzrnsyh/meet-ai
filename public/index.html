@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Meet AI</title><link rel="stylesheet" href="style.css"></head><body>
+<nav id="contacts" aria-label="Kontak">
+<header><h1>Meet AI</h1><button id="add" class="icon solid" title="Tambah karakter" aria-label="Tambah karakter"><svg><use href="icons.svg#user-plus"/></svg></button></header>
+<label class="search"><svg><use href="icons.svg#search"/></svg><input id="search" type="search" placeholder="Cari nama atau keahlian" aria-label="Cari nama atau keahlian" autocomplete="off"></label>
+<div id="listError" role="alert" class="error"></div><div id="list"></div>
+<button id="me" title="Ubah profil kamu"></button>
+</nav>
+<section id="idle" aria-label="Halaman utama"><time id="now" aria-label="Jam dan tanggal"><b></b><span></span></time><h2 id="hello"></h2><p>Klik wajahnya untuk mulai meeting. Saat meeting berjalan, kamu bisa menambah sampai tiga AI sekaligus.</p><div id="faces"></div></section>
+<section id="callView" hidden>
+<main><div id="top"><span id="status" aria-live="polite"></span><span id="time"></span></div>
+<div id="tiles"></div><video id="self" muted playsinline hidden aria-label="Kameramu"></video><div id="error" role="alert"></div>
+<div id="bar"><button id="call" class="light" hidden><svg><use href="icons.svg#rotate-ccw"/></svg>Coba lagi</button><button id="back" class="ghost" hidden><svg><use href="icons.svg#arrow-left"/></svg>Kembali</button>
+<button id="mute" class="icon ghost" hidden><svg><use href="icons.svg#mic"/></svg></button>
+<button id="cam" class="icon ghost" hidden title="Nyalakan kamera: AI bisa melihatmu" aria-label="Nyalakan kamera" aria-pressed="false"><svg><use href="icons.svg#video-off"/></svg></button>
+<button id="chat" class="icon ghost" title="Sembunyikan obrolan" aria-label="Sembunyikan obrolan" aria-pressed="true"><svg><use href="icons.svg#message-square"/></svg></button>
+<button id="meeting" class="ghost" title="Mode rapat: semua AI membahas serius dan mendalam, tetap boleh bercanda" aria-pressed="false"><svg><use href="icons.svg#briefcase"/></svg>Rapat</button>
+<label id="easeBox" title="Seberapa mudah AI berhenti saat kamu bicara">Dipotong <select id="ease"><option>Mudah</option><option selected>Normal</option><option>Sulit</option></select></label>
+<button id="end" class="danger"><svg><use href="icons.svg#phone-off"/></svg>Tutup</button></div></main>
+<aside><div id="log"></div><form id="form"><input id="text" placeholder="Ketik pesan" aria-label="Ketik pesan" autocomplete="off" disabled><button class="icon solid" aria-label="Kirim"><svg><use href="icons.svg#send"/></svg></button></form></aside></section>
+
+<dialog id="preview" aria-labelledby="previewName"><div id="previewBox"><img id="previewImg" alt=""><div id="previewNone"></div></div><div class="previewFoot"><div><h2 id="previewName"></h2><p id="previewRole"></p></div><button id="previewAgain"><svg><use href="icons.svg#rotate-ccw"/></svg><span></span></button><button id="previewClose" class="icon" aria-label="Tutup"><svg><use href="icons.svg#x"/></svg></button></div></dialog>
+<div id="menu" popover></div>
+
+<dialog id="editor" class="sheet"><form id="charForm" novalidate>
+<div class="head"><h2 id="formTitle"></h2><button type="button" class="icon" id="cancel" aria-label="Tutup"><svg><use href="icons.svg#x"/></svg></button></div>
+<div class="tabs" role="tablist"><button type="button" role="tab" data-tab="identitas">Identitas</button><button type="button" role="tab" data-tab="keahlian">Keahlian</button><button type="button" role="tab" data-tab="suara">Suara</button><button type="button" role="tab" data-tab="perasaan">Perasaan</button><button type="button" role="tab" data-tab="kepribadian">Kepribadian</button></div>
+<div class="body">
+<div class="panel" data-panel="identitas">
+<label>Nama<input name="name" maxlength="40" autocomplete="off"></label>
+<div class="two"><fieldset><legend>Jenis kelamin</legend><label class="pick"><input type="radio" name="gender" value="P"><span>Perempuan</span></label><label class="pick"><input type="radio" name="gender" value="L"><span>Laki-laki</span></label></fieldset>
+<label>Tanggal lahir<input type="date" name="birth"></label></div>
+<label class="check"><input type="checkbox" name="learner">Mulai polos, dibentuk lewat obrolan</label>
+<label id="goalBox">Gambaran yang kamu mau (boleh kosong)<input name="goal" maxlength="300" placeholder="Misalnya: kakak yang galak tapi perhatian" autocomplete="off"></label>
+</div>
+<div class="panel" data-panel="keahlian"><div class="two"><label>Profesi<input name="profession" maxlength="60" placeholder="Misalnya: Dokter hewan" autocomplete="off"></label><label>Tingkat keahlian<select name="level"></select></label></div>
+<label>Skill<input id="skill" maxlength="200" placeholder="Ketik satu skill, lalu tekan Enter" autocomplete="off"></label><div id="skills"></div>
+<label>Catatan keahlian (boleh kosong)<textarea name="expertise" rows="5" maxlength="12000" placeholder="Pengetahuan khusus atau cara dia membantumu. Misalnya: jelaskan selangkah demi selangkah, beri contoh rumus Excel, dan pakai data toko saya"></textarea></label></div>
+<div class="panel" data-panel="suara"><label>Suara<select name="voice"></select></label><div class="two"><label>Nada suara<select name="tone"></select></label><label>Gaya bicara<select name="style"></select></label></div></div>
+<div class="panel" data-panel="perasaan"><div class="two"><label>Temperamen<select name="temper"></select></label><label>Hubungan denganmu<select name="relation"></select></label><label>Saat terluka, dia<select name="attach"></select></label><label>Merasa disayang lewat<select name="love"></select></label></div></div>
+<div class="panel" data-panel="kepribadian"><div id="sliderBox"><div id="sliders"></div><p id="sliderNote"></p></div>
+<p>Yang di bawah boleh dikosongkan.</p>
+<label>Latar belakang<textarea name="background" rows="3" placeholder="Misalnya: anak Makassar, dulu kerja di bengkel pamannya"></textarea></label>
+<label>Selera dan opini<textarea name="likes" rows="2" placeholder="Misalnya: kopi tanpa gula, menurutnya motor tua lebih awet"></textarea></label>
+<label>Yang nggak disuka<textarea name="dislikes" rows="2" placeholder="Misalnya: orang telat, makanan manis"></textarea></label></div>
+</div>
+<div class="foot"><div id="formError" class="error" role="alert"></div><button class="primary save">Simpan</button></div></form></dialog>
+
+<dialog id="profile" class="sheet"><form id="userForm" novalidate>
+<div class="head"><h2>Profil kamu</h2><button type="button" class="icon" id="userClose" aria-label="Tutup"><svg><use href="icons.svg#x"/></svg></button></div>
+<div class="body"><div class="panel">
+<div class="photoRow"><div id="photoView" class="orb"></div><div><p>Karakter memakai info ini untuk mengenalmu. Fotonya hanya tampil di sini, tidak dikirim ke AI.</p><div class="row"><label class="button"><svg><use href="icons.svg#camera"/></svg>Pilih foto<input id="photo" type="file" accept="image/*" hidden></label><button type="button" id="photoDrop">Hapus foto</button></div></div></div>
+<div class="two"><label>Nama<input name="name" maxlength="60" autocomplete="off"></label><label>Nama panggilan<input name="nick" maxlength="40" placeholder="Dipakai saat mereka menyapamu" autocomplete="off"></label>
+<label>Jenis kelamin<select name="gender"><option value="">Tidak diisi</option><option value="L">Laki-laki</option><option value="P">Perempuan</option></select></label><label>Tanggal lahir<input type="date" name="birth"></label>
+<label>Kota<input name="city" maxlength="60" autocomplete="off"></label><label>Pekerjaan<input name="job" maxlength="80" autocomplete="off"></label></div>
+<label>Hobi dan kesukaan<input name="hobbies" maxlength="300" placeholder="Misalnya: catur, sepak bola, kopi" autocomplete="off"></label>
+<label>Tentang kamu<textarea name="about" rows="3" maxlength="4000" placeholder="Hal yang kamu ingin mereka tahu"></textarea></label>
+<label>Jangan dibahas<input name="avoid" maxlength="400" placeholder="Topik yang ingin kamu hindari" autocomplete="off"></label>
+<div id="extras"></div><button type="button" id="extraAdd"><svg><use href="icons.svg#plus"/></svg>Tambah info lain</button>
+</div></div>
+<div class="foot"><div id="userError" class="error" role="alert"></div><button class="primary save">Simpan</button></div></form></dialog>
+
+<dialog id="memory" class="sheet" aria-labelledby="memTitle"><div class="head"><h2 id="memTitle"></h2><button id="memClose" class="icon" aria-label="Tutup"><svg><use href="icons.svg#x"/></svg></button></div>
+<div class="body"><div class="panel"><div id="memError" class="error" role="alert"></div><div id="soul"></div>
+<div id="life" hidden></div>
+<div id="school" hidden><b id="schoolTitle"></b><form id="teach"><label>Bentuk lewat tulisan<textarea id="lesson" rows="3" maxlength="8000" placeholder="Misalnya: kamu detektif dari Makassar, dingin, suka kopi, dan sahabat lamaku"></textarea></label><button class="primary">Terapkan</button></form><div id="teachNote" aria-live="polite"></div><div id="lessons"></div></div>
+<h3>Obrolan yang diingat</h3><div id="memList"></div></div></div><div class="foot"><span></span><button id="memAll" class="soft">Hapus semua ingatan</button></div></dialog>
+
+<dialog id="confirm"><h2 id="confirmText"></h2><p id="confirmNote"></p><div class="row end"><button id="no">Batal</button><button id="yes" class="danger">Hapus</button></div></dialog>
+<script type="module" src="contacts.js"></script></body></html>
