@@ -58,7 +58,7 @@ export function liveFace(canvas, { id, src, level }) {
     // suara diperhalus: naik cepat, turun pelan
     const l = Math.max(0, Math.min(1, level() || 0));
     talk += (l - talk) * (l > talk ? 0.5 : 0.12);
-    jaw += (l ** 1.3 - jaw) * (l > jaw ? 0.65 : 0.35); // mulut lebih cepat mengikuti tiap suku kata
+    jaw += (l ** 1.6 - jaw) * (l > jaw ? 0.65 : 0.35); // mulut lebih cepat mengikuti tiap suku kata
     beat += dt * (2.2 + talk * 5); // ritme gerak kira-kira mengikuti suku kata
     const zoom = Math.max(W / img.width, H / img.height) * (1.1 + 0.008 * Math.sin((t * TAU) / breath) + talk * 0.018);
     const w = img.width * zoom, h = img.height * zoom;

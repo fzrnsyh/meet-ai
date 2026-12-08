@@ -49,14 +49,13 @@ main{position:relative}
 #tiles[data-n="2"] .tile{width:min(440px,calc(50% - 20px),calc(46dvh*4/3))}
 #tiles[data-n="3"] .tile{width:min(340px,calc(33% - 27px),calc(40dvh*4/3))}
 .feed{position:relative;width:100%;aspect-ratio:4/3;border-radius:18px;overflow:hidden;background:var(--c,var(--deep));display:grid;place-items:center;box-shadow:0 10px 30px #0c1f4f40;outline:3px solid transparent;outline-offset:2px;transition:outline-color .2s;cursor:zoom-in}
-.feed canvas{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity .6s}
+.feed canvas{position:absolute;inset:0;width:100%;height:100%;opacity:0}
 .feed canvas.on{opacity:1}
 .feed .letter{font-size:72px;font-weight:700;color:#fff}
 .feed .name{position:absolute;left:10px;bottom:10px;background:#0c1f4fb3;color:#fff;padding:4px 10px;border-radius:8px;font-size:14px;font-weight:600}
 .tile.talking .feed{outline-color:#fff}
 #tiles .tile p{margin-top:10px}
 #tiles .kick{top:10px;right:10px}
-@media(prefers-reduced-motion:reduce){.feed canvas{transition:none}}
 #self{position:absolute;right:20px;bottom:84px;width:min(220px,30%);aspect-ratio:4/3;object-fit:cover;border-radius:14px;transform:scaleX(-1);background:var(--ink);border:2px solid #ffffff55;box-shadow:0 8px 24px #0c1f4f55}
 .notes{background:var(--mist);border-radius:12px;padding:12px 16px;display:flex;flex-direction:column;gap:4px}
 .notes h3{margin:0 0 4px;font-size:15px;color:var(--blue)}

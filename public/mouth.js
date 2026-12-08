@@ -45,7 +45,10 @@ function weight(m, x, y) {
   const cx = (m.upper[0][0] + m.upper.at(-1)[0]) / 2, half = (m.upper.at(-1)[0] - m.upper[0][0]) / 2;
   const line = lineAt(m, x), chin = m.chin[1], jawHalf = Math.abs(m.jaw[1][0] - m.jaw[0][0]) / 2;
   const u = Math.abs(x - cx) / half;
-  const sharp = y >= line ? 1 : 0; // di dalam mulut: bibir bawah lepas dari bibir atas
+  // di dalam mulut: bibir bawah lepas dari bibir atas, membuka lonjong (sudut bibir tetap rapat),
+  // makin ke bawah menuju dagu makin ikut turun penuh
+  const lens = u < 1 ? (1 - u * u) ** 0.6 : 0, near = 1 - smooth(line, line + (chin - line) * 0.45, y);
+  const sharp = y >= line ? lens * near + (1 - near) : 0;
   const soft = smooth(line - (chin - line) * 0.15, chin, y); // di pipi: meregang pelan
   const mix = smooth(0.85, 1.5, u);
   const vertical = sharp * (1 - mix) + soft * mix;
@@ -72,16 +75,27 @@ function triangle(ctx, img, s, d) {
 
 // Menggambar rahang yang terbuka. ctx sudah dalam ukuran piksel foto; open 0 sampai 1.
 export function drawMouth(ctx, img, m, open) {
-  const width = m.upper.at(-1)[0] - m.upper[0][0], drop = open * width * 0.26;
+  const width = m.upper.at(-1)[0] - m.upper[0][0], drop = open * width * 0.2;
   if (drop < 0.4) return;
   const cx = (m.upper[0][0] + m.upper.at(-1)[0]) / 2, jawHalf = Math.abs(m.jaw[1][0] - m.jaw[0][0]) / 2;
   const left = cx - jawHalf * 1.15, right = cx + jawHalf * 1.15, top = m.nose[1], bottom = m.chin[1] + (m.chin[1] - top) * 0.6;
-  const N = 12, cell = (i, j) => { const x = left + ((right - left) * i) / N, y = top + ((bottom - top) * j) / N; return [x, y, y + drop * weight(m, x, y)]; };
-  for (let j = 0; j < N; j++) {
-    for (let i = 0; i < N; i++) {
-      const p = [cell(i, j), cell(i + 1, j), cell(i + 1, j + 1), cell(i, j + 1)];
-      if (p.every((q) => q[2] === q[1])) continue; // bagian yang tidak bergerak sudah tergambar
-      for (const t of [[p[0], p[1], p[2]], [p[0], p[2], p[3]]]) triangle(ctx, img, t.map((q) => [q[0], q[1]]), t.map((q) => [q[0], q[2]]));
+  // Jaring dibelah tepat di garis bibir: bagian bawah bergeser utuh, jadi bibir tidak ikut melar
+  const N = 12, ROWS = 8;
+  const column = (i) => {
+    const x = left + ((right - left) * i) / N, line = lineAt(m, x);
+    const below = Array.from({ length: ROWS + 1 }, (_, j) => { const y = line + ((bottom - line) * j) / ROWS; return [x, y, y + drop * weight(m, x, Math.max(y, line + 0.5))]; });
+    const above = Array.from({ length: ROWS + 1 }, (_, j) => { const y = top + ((line - top) * j) / ROWS; return [x, y, y + drop * weight(m, x, Math.min(y, line - 0.5))]; });
+    return [above, below];
+  };
+  const cols = Array.from({ length: N + 1 }, (_, i) => column(i));
+  for (let i = 0; i < N; i++) {
+    for (const part of [0, 1]) {
+      const a = cols[i][part], b = cols[i + 1][part];
+      for (let j = 0; j < ROWS; j++) {
+        const p = [a[j], b[j], b[j + 1], a[j + 1]];
+        if (p.every((q) => q[2] === q[1])) continue; // bagian yang tidak bergerak sudah tergambar
+        for (const t of [[p[0], p[1], p[2]], [p[0], p[2], p[3]]]) triangle(ctx, img, t.map((q) => [q[0], q[1]]), t.map((q) => [q[0], q[2]]));
+      }
     }
   }
   // rongga mulut: dari garis bibir atas sampai bibir bawah yang sudah turun
