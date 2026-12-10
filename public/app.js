@@ -8,7 +8,7 @@ import { startCamera } from './camera.js';
 const $ = (id) => document.getElementById(id);
 const rule = () => SELAAN[$('ease').value] ?? SELAAN.Normal;
 const VOICE = 0.012; // batas keras suara yang dianggap orang bicara
-let call = null, person = null, onChange = () => {};
+let call = null, person = null, plan = null, onChange = () => {}; // plan: jadwal yang membuat AI menelepon duluan
 
 export const color = (id) => ['#1a4fff', '#0a6ebd', '#4457d6', '#087f9e', '#6a4be0', '#123c96'][[...id].reduce((n, ch) => n + ch.charCodeAt(0), 0) % 6];
 export const onCallChange = (fn) => { onChange = fn; };
@@ -126,6 +126,14 @@ function onMicChunk(c, data, rms) {
   if (c.loud >= 3 && c.player.isPlaying()) { c.voiced = true; if (real) c.player.duck(true); keepTalking(c); }
 }
 
+function inviteNext(c) {
+  c.inviting = null;
+  while (c.pending?.length) {
+    const o = c.pending.shift();
+    if (callState(o.id) === 'bisa ditambah') { c.inviting = o.id; addToCall(o); return; }
+  }
+}
+
 function onMessage(c, m) {
   if (c !== call) return;
   switch (m.type) {
@@ -134,6 +142,8 @@ function onMessage(c, m) {
       // tombol rapat ditekan saat masih menyambung
       if (meeting !== c.meeting) sendMeeting(c);
       if (c.cam) c.ws.send(JSON.stringify({ type: 'camera', on: true })); // kamera dinyalakan saat masih berdering
+      // peserta lain dari jadwal ikut diajak, satu per satu supaya sapaan mereka tidak bertabrakan
+      c.pending = [...(c.plan?.others ?? [])]; inviteNext(c);
       break;
     case 'audio':
       if (!c.generating && !c.drop && c.lastVoice && !c.player.isPlaying()) { c.delay = (performance.now() - c.lastVoice) / 1000; c.lastVoice = 0; }
@@ -157,15 +167,18 @@ function onMessage(c, m) {
       c.members = m.list; m.list.forEach((x) => c.joining.delete(x.id));
       if (!m.list.some((x) => x.id === person.id)) person = m.list[0];
       drawTiles(m.list); drawQuota(c); $('error').textContent = ''; onChange();
+      if (c.inviting && m.list.some((x) => x.id === c.inviting)) inviteNext(c);
       break;
-    case 'notice': if (m.id) c.joining.delete(m.id); $('error').textContent = m.message; onChange(); break;
+    case 'notice': if (m.id) c.joining.delete(m.id); if (m.id && m.id === c.inviting) inviteNext(c); $('error').textContent = m.message; onChange(); break;
     case 'error': end(m.message); break;
   }
 }
 
-export function startCall(character) {
+// opts.plan: jadwal; opts.others: karakter lain di jadwal itu, diajak setelah tersambung
+export function startCall(character, opts = {}) {
   if (call) return;
-  person = character;
+  person = character; plan = opts.plan ? { ...opts.plan, others: opts.others ?? [] } : null;
+  if (plan?.kind === 'Rapat') { meeting = true; drawMeeting(); } // rapat terjadwal langsung mode rapat (tidak disimpan)
   dial();
 }
 export function addToCall(character) {
@@ -180,7 +193,7 @@ async function dial() {
   inCall(true); setView('callView');
   $('error').textContent = ''; $('log').replaceChildren(); drawTiles([person]);
   $('call').hidden = $('back').hidden = true; $('end').hidden = $('cam').hidden = false;
-  const c = call = { player: createPlayer(), ws: new WebSocket(`ws://${location.host}/call?id=${encodeURIComponent(person.id)}${meeting ? '&rapat=1' : ''}`), stopRing: ringback(), meeting, heard: '', aiText: '', loud: 0, members: [], joining: new Set() };
+  const c = call = { player: createPlayer(), ws: new WebSocket(`ws://${location.host}/call?id=${encodeURIComponent(person.id)}${meeting ? '&rapat=1' : ''}${plan ? `&jadwal=${encodeURIComponent(plan.id)}` : ''}`), stopRing: plan ? () => {} : ringback(), plan, meeting, heard: '', aiText: '', loud: 0, members: [], joining: new Set() };
   onChange();
   c.ws.onmessage = (e) => onMessage(c, JSON.parse(e.data));
   c.ws.onclose = () => { if (c === call) end('Panggilan terputus.'); };

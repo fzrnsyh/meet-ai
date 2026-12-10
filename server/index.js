@@ -4,19 +4,20 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { WebSocketServer } from 'ws';
-import { buildInstruction, opening, wrapUp, LAST_CALL, MEETING_ON, MEETING_OFF, CAMERA_ON, CAMERA_OFF } from './persona.js';
+import { buildInstruction, opening, callingOut, wrapUp, LAST_CALL, MEETING_ON, MEETING_OFF, CAMERA_ON, CAMERA_OFF } from './persona.js';
 import { pickup } from './ring.js';
 import { createRoom } from './room.js';
 import { left } from './quota.js';
 import { createMemory, tanggal, kapan } from './memory.js';
 import { createStore, LEVELS, STYLES } from './store.js';
 import { ATTACHES, LOVES, RELATIONS } from './feelings.js';
-import { TONES, commonVoice, rate, sortVoices } from './tone.js';
+import { TONES, commonVoice, rate, sortVoices, fitsGender } from './tone.js';
 import { umur } from './age.js';
 import { createLessons, stage } from './lessons.js';
-import { createPhotos, createPainter } from './photo.js';
+import { createPhotos, createPainter, fromDataUrl } from './photo.js';
 import { createLife } from './life.js';
 import { createUser } from './user.js';
+import { createSchedule, KINDS, REPEATS, REMINDS } from './schedule.js';
 import { createSoul, TEMPERS } from './soul.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -38,12 +39,13 @@ export function createEnricher({ store, personality }) {
 }
 
 // ring: nada sambung (bawaan langsung diangkat); limits: kapan AI diberi tahu waktu hampir habis (ditutup di menit 14)
-export function createApp({ openLive, listVoices, apiKey, store, memory, soul, lessons, teach, user, life, photos, enrich = () => {}, ring = () => ({ answer: true, ring: 0, note: '' }), limits = { wrap: 12.5 * 60000, last: 13.5 * 60000 } }) {
+export function createApp({ openLive, listVoices, apiKey, store, memory, soul, lessons, teach, user, life, photos, schedule, enrich = () => {}, ring = () => ({ answer: true, ring: 0, note: '' }), limits = { wrap: 12.5 * 60000, last: 13.5 * 60000 } }) {
   const cache = {}, missed = new Map(); // missed: kapan telepon terakhir tidak diangkat, per karakter
   async function voices(gender) {
     if (!apiKey || !listVoices) return [];
     if (cache[gender]?.length) return cache[gender];
-    try { return (cache[gender] = await listVoices({ apiKey, gender: gender === 'L' ? 'male' : 'female' })); }
+    // saringan Google kadang longgar: suara yang jelas berlawanan jenis kelaminnya dibuang lagi di sini
+    try { return (cache[gender] = (await listVoices({ apiKey, gender: gender === 'L' ? 'male' : 'female' })).filter((v) => fitsGender(v, gender))); }
     catch (e) { console.error('Gagal mengambil', e.message); return []; }
   }
 
@@ -51,7 +53,7 @@ export function createApp({ openLive, listVoices, apiKey, store, memory, soul, l
   // Hanya halaman kita sendiri di PC ini yang boleh memakai server.
   app.use((req, res, next) => (isLocal(req) && (req.method === 'GET' || isOwnPage(req)) ? next() : res.sendStatus(403)));
   app.use(express.json({ limit: '20mb' }));
-  app.get('/api/options', (_q, res) => res.json({ levels: LEVELS, styles: STYLES, tempers: TEMPERS, tones: TONES, attaches: ATTACHES, loves: LOVES, relations: RELATIONS }));
+  app.get('/api/options', (_q, res) => res.json({ kinds: KINDS, repeats: REPEATS, reminds: REMINDS, levels: LEVELS, styles: STYLES, tempers: TEMPERS, tones: TONES, attaches: ATTACHES, loves: LOVES, relations: RELATIONS }));
   app.get('/api/user', (_q, res) => res.json(user?.get() ?? {}));
   app.put('/api/user', (req, res) => res.json(user.save(req.body)));
   app.get('/api/voices', async (req, res) => res.json(sortVoices(await voices(req.query.gender), String(req.query.birth ?? ''))));
@@ -69,14 +71,25 @@ export function createApp({ openLive, listVoices, apiKey, store, memory, soul, l
   app.get('/api/characters/:id/soul', (req, res) => res.json({ ...soul?.view(req.params.id), life: life?.view(req.params.id, soul?.get(req.params.id).bond) ?? null }));
   app.delete('/api/characters/:id/life', (req, res) => { life?.remove(req.params.id); life?.ensure(); res.json({}); });
   app.delete('/api/characters/:id/soul', (req, res) => { soul?.remove(req.params.id); res.json({}); });
-  app.post('/api/characters', (req, res) => { res.json(store.save(req.body)); enrich(); photos?.run(); });
+  // photo: data URL foto pilihan pengguna, '' = kembali ke foto buatan AI, tidak ada = tidak berubah
+  const pickPhoto = (body) => { const { photo, ...rest } = body ?? {}; return [rest, typeof photo === 'string' && photo ? fromDataUrl(photo) : photo === '' ? '' : null]; };
+  const setPhoto = (id, img) => { if (img) photos?.put(id, img); else if (img === '') photos?.reset(id); };
+  app.post('/api/characters', (req, res) => { const [body, img] = pickPhoto(req.body); const c = store.save(body); setPhoto(c.id, img); res.json(c); enrich(); photos?.run(); });
   app.put('/api/characters/:id', (req, res) => {
-    const c = store.save(req.body, req.params.id);
+    const [body, img] = pickPhoto(req.body);
+    const c = store.save(body, req.params.id);
+    setPhoto(c.id, img);
     // sifat yang digeser pengguna langsung berlaku
     if (c.traits && req.body.traitsChanged === true) life?.setTraits(c.id, c.traits);
     res.json(c); enrich();
   });
-  app.delete('/api/characters/:id', (req, res) => { store.remove(req.params.id); memory?.forgetAll(req.params.id); soul?.remove(req.params.id); lessons?.clear(req.params.id); life?.remove(req.params.id); photos?.remove(req.params.id); res.json({}); });
+  // jadwal meeting atau kelas
+  const known = (id) => Boolean(store.get(id));
+  app.get('/api/schedule', (_q, res) => res.json(schedule?.list() ?? []));
+  app.post('/api/schedule', (req, res) => res.json(schedule.save(req.body, known)));
+  app.put('/api/schedule/:id', (req, res) => res.json(schedule.save(req.body, known, req.params.id)));
+  app.delete('/api/schedule/:id', (req, res) => { schedule?.remove(req.params.id); res.json({}); });
+  app.delete('/api/characters/:id', (req, res) => { store.remove(req.params.id); schedule?.forget(req.params.id); memory?.forgetAll(req.params.id); soul?.remove(req.params.id); lessons?.clear(req.params.id); life?.remove(req.params.id); photos?.remove(req.params.id); res.json({}); });
   app.get('/api/characters/:id/memory', (req, res) => res.json((memory?.list(req.params.id) ?? []).map((c) => ({ ...c, date: tanggal(c.start) }))));
   app.delete('/api/characters/:id/memory', (req, res) => { memory?.forgetAll(req.params.id); soul?.remove(req.params.id); lessons?.clear(req.params.id); res.json({}); });
   app.delete('/api/characters/:id/memory/:call', (req, res) => { memory?.forget(req.params.call, req.params.id); res.json({}); });
@@ -96,24 +109,28 @@ export function createApp({ openLive, listVoices, apiKey, store, memory, soul, l
   server.on('upgrade', (req, socket, head) => {
     const url = new URL(req.url, 'http://localhost');
     if (url.pathname !== '/call' || !isOwnPage(req)) return socket.end('HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n');
-    wss.handleUpgrade(req, socket, head, (ws) => onCall(ws, url.searchParams.get('id'), url.searchParams.get('rapat') === '1'));
+    wss.handleUpgrade(req, socket, head, (ws) => onCall(ws, url.searchParams.get('id'), url.searchParams.get('rapat') === '1', url.searchParams.get('jadwal')));
   });
 
-  function onCall(ws, id, startMeeting = false) {
-    let used = [], meeting = startMeeting, camera = false;
+  function onCall(ws, id, startMeeting = false, planId = null) {
+    // panggilan dari jadwal: AI yang menelepon duluan; rapat langsung memakai mode rapat
+    const plan = planId ? schedule?.get(planId) ?? null : null;
+    let used = [], meeting = startMeeting || plan?.kind === 'Rapat', camera = false, opened = false;
     const send = (m) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(m)); if (m.type === 'error') ws.close(); };
     const fail = (message) => send({ type: 'error', message });
     async function open(c, { others, ...rest }) {
       // '' = otomatis (suara Indonesia pertama), 'umum' = suara umum; suara dalam satu panggilan dibuat berbeda
-      let voice = c.voice === 'umum' ? '' : c.voice;
+      // suara tersimpan yang jenis kelaminnya tidak cocok (misalnya kelamin karakter diganti) diperlakukan seperti otomatis
+      const list = sortVoices(await voices(c.gender), c.birth);
+      let voice = c.voice === 'umum' || !fitsGender(c.voice ?? '', c.gender) || (c.voice && list.length && !list.some((v) => v.id === c.voice)) ? '' : c.voice;
       const taken = used.filter((u) => u.id !== c.id);
       if (!voice || taken.some((u) => u.voice === voice)) {
-        const free = sortVoices(await voices(c.gender), c.birth).find((v) => !taken.some((u) => u.voice === v.id));
+        const free = list.find((v) => !taken.some((u) => u.voice === v.id));
         if (c.voice !== 'umum' || taken.length) voice = free?.id ?? voice;
       }
       const mine = { id: c.id, voice };
       used = [...used.filter((u) => u.id !== c.id), mine];
-      try { return await openLive({ apiKey, instruction: buildInstruction(c, others, { memory: memory?.context(c.id) ?? '', now: tanggal(Date.now()), soul: soul?.describe(c.id), user: user?.get(), life: life?.describe(c.id, soul?.get(c.id).bond), lessons: c.learner ? lessons?.describe(c.id) : '', meeting, camera }), common: commonVoice(c, process.env.SUARA?.trim() || undefined), voice, ...rest }); }
+      try { return await openLive({ apiKey, instruction: buildInstruction(c, others, { memory: memory?.context(c.id) ?? '', now: tanggal(Date.now()), soul: soul?.describe(c.id), user: user?.get(), life: life?.describe(c.id, soul?.get(c.id).bond), lessons: c.learner ? lessons?.describe(c.id) : '', meeting, camera, plan }), common: commonVoice(c, process.env.SUARA?.trim() || undefined), voice, ...rest }); }
       catch (e) { used = used.filter((u) => u !== mine); throw e; }
     }
     const room = createRoom({ open, send, recall: (c, q) => memory?.search(c.id, q) ?? '' });
@@ -128,7 +145,8 @@ export function createApp({ openLive, listVoices, apiKey, store, memory, soul, l
       const role = c.learner && lessons?.role(c.id);
       // pembuka telepon dari keadaannya sekarang, supaya tidak seperti kalimat baku
       const feel = soul?.view(c.id), last = memory?.list(c.id)[0]?.start;
-      const start = opening({ activity: life?.activity(c.id), mood: feel?.label, closeness: feel?.closeness, unresolved: feel?.unresolved, last: last && kapan(last).replace(/, sebut "tadi"$/, ''), note, meeting });
+      const first = !opened; opened = true;
+      const start = plan && first ? callingOut(plan, { mood: feel?.label, closeness: feel?.closeness }) : opening({ activity: life?.activity(c.id), mood: feel?.label, closeness: feel?.closeness, unresolved: feel?.unresolved, last: last && kapan(last).replace(/, sebut "tadi"$/, ''), note, meeting });
       await room.add({ ...c, ...(role && { profession: role }), rate: rate(c), opening: start });
       return true;
     }
@@ -153,12 +171,12 @@ export function createApp({ openLive, listVoices, apiKey, store, memory, soul, l
     const who = store.get(id);
     if (!who) return fail('Karakter tidak ditemukan.');
     // berdering dulu; kalau tidak diangkat, AI tidak dihubungi sama sekali (hemat kuota)
-    const plan = ring({ activity: life?.activity(id) ?? '', missedAt: missed.get(id) ?? 0, meeting });
+    const dialing = plan ? { answer: true, ring: 0, note: '' } : ring({ activity: life?.activity(id) ?? '', missedAt: missed.get(id) ?? 0, meeting });
     timers.push(setTimeout(() => {
       if (ws.readyState !== ws.OPEN) return;
-      if (!plan.answer) { missed.set(id, Date.now()); return fail(`Tidak diangkat. Kayaknya ${who.name} ${plan.why ?? 'lagi sibuk'}. Coba telepon lagi sebentar.`); }
+      if (!dialing.answer) { missed.set(id, Date.now()); return fail(`Tidak diangkat. Kayaknya ${who.name} ${dialing.why ?? 'lagi sibuk'}. Coba telepon lagi sebentar.`); }
       missed.delete(id);
-      add(id, plan.note).then((ok) => {
+      add(id, dialing.note).then((ok) => {
         if (!ok) return fail('Karakter tidak ditemukan.');
         if (ws.readyState !== ws.OPEN) return; // sudah ditutup selagi menyambung
         // menjelang ditutup otomatis: AI diberi tahu supaya bisa pamit sendiri
@@ -167,7 +185,7 @@ export function createApp({ openLive, listVoices, apiKey, store, memory, soul, l
         console.error('Gagal tersambung:', e.message);
         fail(e.quota ? e.message : `Tidak bisa tersambung ke AI. Cek internet dan API key. (Detail: ${e.message})`);
       });
-    }, plan.ring));
+    }, dialing.ring));
   }
   return server;
 }
@@ -206,7 +224,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     paint: createPainter(),
     people: () => store.list().map((c) => ({ id: c.id, name: c.name, gender: c.gender, birth: c.birth, role: c.profession, temper: c.temper, look: c.background ?? '', traits: c.traits })),
   });
-  const server = createApp({ photos, openLive, listVoices, store, memory, soul, lessons, teach, user, life, apiKey, enrich, ring: pickup });
+  const schedule = createSchedule(path.join(ROOT, 'data', 'jadwal.json'));
+  const server = createApp({ photos, openLive, listVoices, store, memory, soul, lessons, teach, user, life, schedule, apiKey, enrich, ring: pickup });
   server.on('error', (e) => { console.error(e.code === 'EADDRINUSE' ? 'Aplikasi sudah berjalan di jendela lain.' : e.message); process.exit(1); });
   const port = Number(process.env.PORT) || 3100;
   server.listen(port, '127.0.0.1', () => console.log(`\nSiap! Buka http://localhost:${port} di Chrome atau Edge.\nJangan tutup jendela ini selama menelepon.\n`));

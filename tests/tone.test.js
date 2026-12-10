@@ -1,5 +1,12 @@
-import test from 'node:test'; import assert from 'node:assert/strict'; import { rate, sortVoices, commonVoice } from '../server/tone.js'; import { clean } from '../server/store.js'; import { RINA, buildInstruction } from '../server/persona.js';
+import test from 'node:test'; import assert from 'node:assert/strict'; import { rate, sortVoices, commonVoice, voiceGender, fitsGender } from '../server/tone.js'; import { clean } from '../server/store.js'; import { RINA, buildInstruction } from '../server/persona.js';
 const n = new Date(2026, 11, 7).getTime(), V = [{ id: 'id-news-1', label: 'A', text: 'Deep authoritative narrator', pitch: 'low' }, { id: 'id-x', label: 'B', text: '' }, { id: 'id-teen-2', label: 'C', text: 'Young, playful, bright', pitch: 'high' }];
 test('nada ikut umur, pilihan manual menang', () => { assert.equal(rate({ birth: '2007-06-01' }, n), 1.06); assert.equal(rate({ birth: '1950-01-01' }, n), 0.94); assert.equal(rate({ birth: '' }), 1); assert.equal(rate({ birth: '2007-06-01', tone: 'Jauh lebih muda' }, n), 1.12); assert.equal(rate({ birth: '2007-06-01', tone: 'Asli' }, n), 1); });
 test('suara muda untuk 19 tahun, matang untuk 60', () => { assert.equal(sortVoices(V, '2007-06-01', n)[0].id, 'id-teen-2'); assert.equal(sortVoices(V, '1966-01-01', n)[0].id, 'id-news-1'); assert.equal(sortVoices(V, '1992-01-01', n)[0].id, 'id-x'); assert.deepEqual(sortVoices(V, '', n).map((v) => v.id), V.map((v) => v.id)); });
 test('suara umum dan instruksi', () => { assert.equal(commonVoice({ gender: 'P', birth: '2007-06-01' }), 'Leda'); assert.equal(commonVoice({ gender: 'P' }), 'Aoede'); assert.equal(commonVoice({ gender: 'L' }), 'Puck'); assert.match(buildInstruction({ ...RINA, birth: '2007-06-01' }), /jangan berat/); assert.equal(clean({ ...RINA, tone: 'x' }).tone, 'Sesuai umur'); });
+test('suara selalu sesuai jenis kelamin karakter', () => {
+  assert.equal(voiceGender('Puck'), 'L'); assert.equal(voiceGender('Kore'), 'P'); assert.equal(voiceGender({ id: 'x', gender: 'FEMALE' }), 'P'); assert.equal(voiceGender({ id: 'x', gender: 'male' }), 'L');
+  assert.equal(voiceGender({ id: 'x', label: 'Budi · suara pria santai' }), 'L'); assert.equal(voiceGender({ id: 'x', text: 'warm female narrator' }), 'P'); assert.equal(voiceGender({ id: 'x', label: 'Santai' }), '');
+  assert.equal(fitsGender('Charon', 'P'), false); assert.equal(fitsGender({ id: 'x' }, 'P'), true);
+  // suara cadangan di .env yang laki-laki tidak dipakai untuk karakter perempuan
+  assert.equal(commonVoice({ gender: 'P', birth: '1992-01-01' }, 'Charon'), 'Aoede'); assert.equal(commonVoice({ gender: 'P', birth: '1992-01-01' }, 'Kore'), 'Kore');
+});

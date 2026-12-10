@@ -1,10 +1,10 @@
 import { startCall, addToCall, callState, onCallChange, color } from './app.js';
-import { dress } from './photo.js';
+import { dress, photoUrl, ownPhoto, reloadPhotos } from './photo.js';
 
 const $ = (id) => document.getElementById(id);
 const form = $('charForm');
 const EXTRA = ['expertise', 'background', 'likes', 'dislikes'];
-let user = {}, photo = '', people = [], editing = null, skills = [], voiceRequest = 0;
+let charPhoto, user = {}, photo = '', people = [], editing = null, skills = [], voiceRequest = 0;
 
 async function api(url, method = 'GET', body) {
   let res;
@@ -202,8 +202,33 @@ function edit(c) {
   for (const k of EXTRA) form.elements[k].value = c?.[k] ?? '';
   showTab('identitas'); drawSliders(c);
   skills = [...(c?.skills ?? [])]; drawSkills(); loadVoices(c?.voice);
+  charPhoto = undefined; drawCharPhoto();
   $('editor').showModal();
 }
+
+// Foto karakter: charPhoto undefined = tidak diubah, data URL = foto pilihan, '' = kembali ke foto buatan AI
+function drawCharPhoto() {
+  const own = editing && ownPhoto(editing), src = charPhoto ?? (editing ? photoUrl(editing) : '');
+  $('charPhoto').style.backgroundImage = src ? `url("${src}")` : '';
+  $('charPhoto').textContent = src ? '' : [...(form.elements.name.value || 'K')][0].toUpperCase();
+  $('charPhotoAi').hidden = !(charPhoto || (charPhoto === undefined && own));
+  $('charPhotoNote').textContent = charPhoto ? 'Foto pilihanmu. Tersimpan setelah klik Simpan.'
+    : charPhoto === '' ? 'Foto buatan AI akan dibuat ulang setelah disimpan.'
+    : own ? 'Foto pilihanmu. Fotonya hanya tampil di aplikasi, tidak dikirim ke AI.'
+    : 'Foto dibuat otomatis oleh AI sesuai identitasnya. Kamu juga bisa memakai foto sendiri.';
+}
+$('charPhotoAi').onclick = () => { charPhoto = charPhoto && !(editing && ownPhoto(editing)) ? undefined : ''; drawCharPhoto(); };
+form.elements.name.addEventListener('input', () => { if (!$('charPhoto').style.backgroundImage) drawCharPhoto(); });
+$('charPhotoFile').onchange = async (e) => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  try { // dipotong persegi, sedikit ke atas supaya wajah tidak terpotong, lalu dikecilkan
+    const img = await createImageBitmap(file), n = Math.min(img.width, img.height), cv = Object.assign(document.createElement('canvas'), { width: 640, height: 640 });
+    cv.getContext('2d').drawImage(img, (img.width - n) / 2, (img.height - n) * 0.25, n, n, 0, 0, 640, 640);
+    charPhoto = cv.toDataURL('image/jpeg', 0.88); $('formError').textContent = ''; drawCharPhoto();
+  } catch { $('formError').textContent = 'Foto tidak bisa dibuka. Coba foto lain.'; }
+};
 $('add').onclick = () => edit();
 $('cancel').onclick = () => $('editor').close();
 form.onsubmit = async (e) => {
@@ -212,8 +237,9 @@ form.onsubmit = async (e) => {
   save.disabled = true;
   try {
     const data = { name: form.elements.name.value, gender: form.gender.value, profession: form.profession.value, skills, level: form.level.value, style: form.elements.style.value, voice: form.voice.value, temper: form.temper.value, tone: form.tone.value, relation: form.relation.value, attach: form.attach.value, love: form.love.value, ...(traits && !form.learner.checked && { traits, traitsChanged: moved }), learner: form.learner.checked, birth: form.birth.value, goal: form.goal.value, ...Object.fromEntries(EXTRA.map((k) => [k, form.elements[k].value])) };
+    if (charPhoto !== undefined) data.photo = charPhoto;
     await api(editing ? `api/characters/${encodeURIComponent(editing)}` : 'api/characters', editing ? 'PUT' : 'POST', data);
-    $('editor').close(); await refresh();
+    $('editor').close(); await reloadPhotos(); await refresh();
   } catch (err) { $('formError').textContent = err.message; showTab(/^(Profesi|Skill|Isi minimal|Tingkat)/.test(err.message) ? 'keahlian' : /^(Nama|Jenis|Tanggal)/.test(err.message) ? 'identitas' : /romantis/.test(err.message) ? 'perasaan' : form.querySelector('[aria-selected=true]').dataset.tab); }
   save.disabled = false;
 };

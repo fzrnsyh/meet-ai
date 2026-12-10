@@ -1,12 +1,12 @@
 <!DOCTYPE html>
 <html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Meet AI</title><link rel="stylesheet" href="style.css"></head><body>
 <nav id="contacts" aria-label="Kontak">
-<header><h1>Meet AI</h1><button id="add" class="icon solid" title="Tambah karakter" aria-label="Tambah karakter"><svg><use href="icons.svg#user-plus"/></svg></button></header>
+<header><h1>Meet AI</h1><button id="plan" class="icon" title="Jadwal meeting dan kelas" aria-label="Jadwal meeting dan kelas"><svg><use href="icons.svg#calendar"/></svg></button><button id="add" class="icon solid" title="Tambah karakter" aria-label="Tambah karakter"><svg><use href="icons.svg#user-plus"/></svg></button></header>
 <label class="search"><svg><use href="icons.svg#search"/></svg><input id="search" type="search" placeholder="Cari nama atau keahlian" aria-label="Cari nama atau keahlian" autocomplete="off"></label>
 <div id="listError" role="alert" class="error"></div><div id="list"></div>
 <button id="me" title="Ubah profil kamu"></button>
 </nav>
-<section id="idle" aria-label="Halaman utama"><time id="now" aria-label="Jam dan tanggal"><b></b><span></span></time><h2 id="hello"></h2><p>Klik wajahnya untuk mulai meeting. Saat meeting berjalan, kamu bisa menambah sampai tiga AI sekaligus.</p><div id="faces"></div></section>
+<section id="idle" aria-label="Halaman utama"><h2 id="hello"></h2><p>Klik wajahnya untuk mulai meeting. Saat meeting berjalan, kamu bisa menambah sampai tiga AI sekaligus.</p><div id="faces"></div><button id="upcoming" hidden></button></section>
 <section id="callView" hidden>
 <main><div id="top"><span id="status" aria-live="polite"></span><span id="time"></span></div>
 <div id="tiles"></div><video id="self" muted playsinline hidden aria-label="Kameramu"></video><div id="error" role="alert"></div>
@@ -17,7 +17,8 @@
 <button id="meeting" class="ghost" title="Mode rapat: semua AI membahas serius dan mendalam, tetap boleh bercanda" aria-pressed="false"><svg><use href="icons.svg#briefcase"/></svg>Rapat</button>
 <label id="easeBox" title="Seberapa mudah AI berhenti saat kamu bicara">Dipotong <select id="ease"><option>Mudah</option><option selected>Normal</option><option>Sulit</option></select></label>
 <button id="end" class="danger"><svg><use href="icons.svg#phone-off"/></svg>Tutup</button></div></main>
-<aside><div id="log"></div><form id="form"><input id="text" placeholder="Ketik pesan" aria-label="Ketik pesan" autocomplete="off" disabled><button class="icon solid" aria-label="Kirim"><svg><use href="icons.svg#send"/></svg></button></form></aside></section>
+</section>
+<div id="board" aria-label="Papan informasi"><section class="bcard clock"><time id="clock"><b id="clockTime"></b><small id="clockSec"></small></time><span id="clockDay"></span><span id="clockDate"></span></section><section class="bcard cal" aria-label="Kalender"><div class="calHead"><h3 id="calTitle"></h3><button id="calToday" hidden>Hari ini</button><button id="calPrev" class="icon" aria-label="Bulan sebelumnya"><svg><use href="icons.svg#chevron-left"/></svg></button><button id="calNext" class="icon" aria-label="Bulan berikutnya"><svg><use href="icons.svg#chevron-right"/></svg></button></div><div id="calGrid"></div><div class="calKey"><span><i class="keyRed"></i>Libur</span><span><i class="keyDot"></i>Ada jadwal</span></div><p class="hint">Klik tanggal untuk menambah jadwal.</p></section><section id="chatCard" class="bcard" aria-label="Obrolan"><h3>Obrolan</h3><div id="log"></div><form id="form"><input id="text" placeholder="Ketik pesan" aria-label="Ketik pesan" autocomplete="off" disabled><button class="icon solid" aria-label="Kirim"><svg><use href="icons.svg#send"/></svg></button></form></section><div id="dayMenu" popover></div></div>
 
 <dialog id="preview" aria-labelledby="previewName"><div id="previewBox"><img id="previewImg" alt=""><div id="previewNone"></div></div><div class="previewFoot"><div><h2 id="previewName"></h2><p id="previewRole"></p></div><button id="previewAgain"><svg><use href="icons.svg#rotate-ccw"/></svg><span></span></button><button id="previewClose" class="icon" aria-label="Tutup"><svg><use href="icons.svg#x"/></svg></button></div></dialog>
 <div id="menu" popover></div>
@@ -27,6 +28,7 @@
 <div class="tabs" role="tablist"><button type="button" role="tab" data-tab="identitas">Identitas</button><button type="button" role="tab" data-tab="keahlian">Keahlian</button><button type="button" role="tab" data-tab="suara">Suara</button><button type="button" role="tab" data-tab="perasaan">Perasaan</button><button type="button" role="tab" data-tab="kepribadian">Kepribadian</button></div>
 <div class="body">
 <div class="panel" data-panel="identitas">
+<div class="photoRow"><div id="charPhoto" class="orb"></div><div><p id="charPhotoNote"></p><div class="row"><label class="button"><svg><use href="icons.svg#camera"/></svg>Pilih foto<input id="charPhotoFile" type="file" accept="image/jpeg,image/png,image/webp" hidden></label><button type="button" id="charPhotoAi">Pakai foto AI</button></div></div></div>
 <label>Nama<input name="name" maxlength="40" autocomplete="off"></label>
 <div class="two"><fieldset><legend>Jenis kelamin</legend><label class="pick"><input type="radio" name="gender" value="P"><span>Perempuan</span></label><label class="pick"><input type="radio" name="gender" value="L"><span>Laki-laki</span></label></fieldset>
 <label>Tanggal lahir<input type="date" name="birth"></label></div>
@@ -67,4 +69,22 @@
 <h3>Obrolan yang diingat</h3><div id="memList"></div></div></div><div class="foot"><span></span><button id="memAll" class="soft">Hapus semua ingatan</button></div></dialog>
 
 <dialog id="confirm"><h2 id="confirmText"></h2><p id="confirmNote"></p><div class="row end"><button id="no">Batal</button><button id="yes" class="danger">Hapus</button></div></dialog>
-<script type="module" src="contacts.js"></script></body></html>
+<dialog id="schedule" class="sheet" aria-labelledby="planTitle"><div class="head"><h2 id="planTitle">Jadwal</h2><button id="planClose" class="icon" aria-label="Tutup"><svg><use href="icons.svg#x"/></svg></button></div>
+<div class="body"><div class="panel"><p class="hint">Saat jamnya tiba, AI yang menelepon kamu duluan. Biarkan Meet AI tetap terbuka supaya pengingat dan teleponnya bisa masuk.</p><div id="planError" class="error" role="alert"></div><div id="planList"></div></div></div>
+<div class="foot"><span></span><button id="planNew" class="primary"><svg><use href="icons.svg#plus"/></svg>Buat jadwal</button></div></dialog>
+
+<dialog id="planEditor" class="sheet" aria-labelledby="planFormTitle"><form id="planForm" novalidate><div class="head"><h2 id="planFormTitle">Buat jadwal</h2><button type="button" class="icon" id="planCancel" aria-label="Tutup"><svg><use href="icons.svg#x"/></svg></button></div>
+<div class="body"><div class="panel">
+<label>Judul<input name="title" maxlength="80" placeholder="Misalnya: Kelas Bahasa Inggris" autocomplete="off"></label>
+<div class="two"><label>Jenis<select name="kind"></select></label><label>Ulangi<select name="repeat"></select></label>
+<label>Tanggal<input type="date" name="date"></label><label>Jam<input type="time" name="time"></label></div>
+<fieldset class="people"><legend>Peserta AI (maksimal tiga)</legend><div id="planPeople"></div></fieldset>
+<label>Ingatkan<select name="remind"></select></label>
+<label>Agenda atau materi (boleh kosong)<textarea name="agenda" rows="4" maxlength="2000" placeholder="Misalnya: latihan percakapan untuk wawancara kerja, bahas tenses dasar"></textarea></label>
+</div></div>
+<div class="foot"><div id="planFormError" class="error" role="alert"></div><button type="button" id="planDelete" class="soft" hidden>Hapus</button><button class="primary save">Simpan</button></div></form></dialog>
+
+<dialog id="incoming" aria-labelledby="incomingName"><div id="incomingFaces"></div><h2 id="incomingName"></h2><p id="incomingWhat"></p>
+<div class="row end"><button id="decline" class="danger"><svg><use href="icons.svg#phone-off"/></svg>Tolak</button><button id="answer" class="primary"><svg><use href="icons.svg#phone"/></svg>Angkat</button></div></dialog>
+<div id="toast" role="status" hidden></div>
+<script type="module" src="contacts.js"></script><script type="module" src="schedule.js"></script><script type="module" src="board.js"></script></body></html>

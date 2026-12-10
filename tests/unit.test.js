@@ -71,3 +71,10 @@ test('gema suara AI dan kata pendek tidak memotong cerita', async () => {
   assert.ok(isEcho('naik motor ke Malino', ai)); assert.ok(isEcho('hujan', ai)); assert.ok(!isEcho('terus motormu rusak nggak', ai)); assert.ok(!isEcho('tunggu', 'tunggu sebentar')); assert.ok(!isEcho('apa', ''));
   assert.ok(!enough('apa', 2)); assert.ok(enough('stop', 4)); assert.ok(enough('kok bisa gitu', 2));
 });
+test('suara otomatis perempuan tidak pernah memakai suara laki-laki dari daftar', async (t) => {
+  const asked = []; let got;
+  const list = async ({ gender }) => { asked.push(gender); return [{ id: 'id-pria', label: 'Bayu', gender: 'MALE' }, { id: 'id-wanita', label: 'Sinta', gender: 'FEMALE' }]; };
+  const h = await up(t, { apiKey: 'x', listVoices: list, openLive: async (o) => { got = o; return { sendText() {}, close() {} }; } });
+  assert.deepEqual((await (await fetch(`http://${h}/api/voices?gender=P`)).json()).map((v) => v.id), ['id-wanita']);
+  const w = dial(h); await first(w); w.close(); assert.equal(got.voice, 'id-wanita'); assert.ok(asked.includes('female'));
+});

@@ -34,6 +34,14 @@ export function portrait(p, now = Date.now()) {
   return `Close-up photo portrait of a fictional Indonesian ${who}. ${mood[0].toUpperCase()}${mood.slice(1)}, ${extra}, ${hair}, modestly dressed in ${wear}. Face centered and in sharp focus, both eyes clear, looking at camera. Blurred background of ${place}. Documentary photography, natural daylight, real skin pores, unretouched, photorealistic. The subject is a ${age < 2 ? 'baby' : `${Math.max(age, age > 18 ? 26 : 0)} year old`} ${age > 18 && man ? 'masculine ' : ''}${sex}.`;
 }
 
+// foto unggahan pengguna: data URL JPEG/PNG/WEBP, paling besar sekitar 6 MB
+export function fromDataUrl(s) {
+  const m = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(typeof s === 'string' ? s : '');
+  const b = m && m[2].length < 8e6 ? Buffer.from(m[2], 'base64') : null;
+  if (!b || !isImage(b)) throw Object.assign(new Error('Foto tidak bisa dipakai. Coba foto lain.'), { status: 400 });
+  return b;
+}
+
 const isImage = (b) => b.length > 4000 && ((b[0] === 0xff && b[1] === 0xd8) || (b[0] === 0x89 && b[1] === 0x50) || b.subarray(8, 12).toString() === 'WEBP');
 
 // Pembuat gambar gratis: Pollinations tanpa kunci, atau Cloudflare kalau diisi di .env
@@ -68,6 +76,7 @@ export function createPhotos(dir, { people, paint, gap = 47000, wait = (ms) => n
   async function one(p) {
     const n = info[p.id]?.n ?? 0, img = await paint(portrait(p), 1 + Math.floor(hash(`${p.id}${p.name}foto${n}`) * 2e6));
     if (!isImage(img)) throw new Error('bukan gambar');
+    if (info[p.id]?.own) return; // pengguna sudah mengunggah foto sendiri selagi foto AI dibuat
     // layanan yang sedang dibatasi kadang mengirim gambar pengganti yang sama untuk semua orang
     const sum = crypto.createHash('sha1').update(img).digest('hex');
     if (Object.entries(info).some(([id, x]) => id !== p.id && x.sum === sum)) throw Object.assign(new Error('gambar pengganti'), { status: 429 });
@@ -92,8 +101,16 @@ export function createPhotos(dir, { people, paint, gap = 47000, wait = (ms) => n
   return {
     run, stop: () => { off = true; },
     file: (id) => (safe(id) && age(id) ? file(id) : ''),
-    status: () => { const list = people(); return { photos: Object.fromEntries(list.map((p) => [p.id, age(p.id)]).filter(([, v]) => v)), total: list.length, error, running }; },
-    again(id) { if (!safe(id) || !people().some((p) => p.id === id)) return false; if (age(id)) { info[id] = { ...info[id], n: (info[id]?.n ?? 0) + 1 }; save(); } first = [id, ...first.filter((x) => x !== id)]; run(); return true; },
+    status: () => { const list = people(); return { photos: Object.fromEntries(list.map((p) => [p.id, age(p.id)]).filter(([, v]) => v)), own: list.filter((p) => info[p.id]?.own && age(p.id)).map((p) => p.id), total: list.length, error, running }; },
+    // foto pilihan pengguna; tidak ditimpa foto buatan AI kecuali pengguna meminta buat ulang
+    put(id, img) {
+      if (!safe(id)) return;
+      fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(`${file(id)}.tmp`, img); fs.renameSync(`${file(id)}.tmp`, file(id));
+      info[id] = { n: info[id]?.n ?? 0, own: true }; first = first.filter((x) => x !== id); save();
+    },
+    // kembali ke foto buatan AI
+    reset(id) { if (!safe(id) || !info[id]?.own) return; fs.rmSync(file(id), { force: true }); info[id] = { n: info[id].n ?? 0 }; save(); first = [id, ...first.filter((x) => x !== id)]; run(); },
+    again(id) { if (!safe(id) || !people().some((p) => p.id === id)) return false; if (age(id) || info[id]?.own) { info[id] = { sum: info[id]?.sum, n: (info[id]?.n ?? 0) + 1 }; save(); } first = [id, ...first.filter((x) => x !== id)]; run(); return true; },
     remove(id) { if (!safe(id)) return; fs.rmSync(file(id), { force: true }); delete info[id]; save(); },
   };
 }

@@ -101,7 +101,7 @@ export async function listVoices({ apiKey, gender }) {
     all.push(...(data.voices ?? []));
     token = data.next_page_token ?? data.nextPageToken ?? '';
   } while (token && all.length < 300);
-  return all.filter((v) => v.id).map((v) => ({ id: v.id, label: [v.display_name ?? v.displayName ?? v.id, v.accent, v.persona].filter(Boolean).join(' · '), pitch: v.pitch, text: [v.display_name ?? v.displayName, v.persona, v.context, v.description].filter(Boolean).join(' ') }));
+  return all.filter((v) => v.id).map((v) => ({ id: v.id, label: [v.display_name ?? v.displayName ?? v.id, v.accent, v.persona].filter(Boolean).join(' · '), pitch: v.pitch, gender: v.gender ?? v.ssml_gender ?? v.ssmlGender ?? '', text: [v.display_name ?? v.displayName, v.persona, v.context, v.description].filter(Boolean).join(' ') }));
 }
 
 async function write(apiKey, contents, config) {
